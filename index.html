@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Змейка — Solyrka's Games</title>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icon-snake.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #153826 0%, #0a140f 65%, #060c09 100%);
+      color: #f0fdf4;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 22px 14px 44px;
+    }
+    .top {
+      width: 100%;
+      max-width: 620px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 10px;
+    }
+    .back {
+      color: #86efac;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .panel {
+      width: 100%;
+      max-width: 620px;
+      background: rgba(16, 34, 24, 0.92);
+      border: 1px solid #2a543b;
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.5);
+    }
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 14px 0 16px;
+      flex-wrap: wrap;
+    }
+    .stat {
+      flex: 1 1 120px;
+      background: #0b1811;
+      border: 1px solid #20422e;
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    .stat span { display: block; font-size: 11.5px; color: #86efac; opacity: 0.8; }
+    .stat b { font-size: 20px; color: #fde047; }
+    .board-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+    canvas {
+      background: #08120c;
+      border: 2px solid #2f6144;
+      border-radius: 12px;
+      max-width: 100%;
+      height: auto;
+    }
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button.btn {
+      background: linear-gradient(135deg, #22c55e, #15803d);
+      color: #052e16;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .hint {
+      font-size: 13px;
+      color: #bbf7d0;
+      opacity: 0.85;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 52px);
+      gap: 6px;
+      justify-content: center;
+      margin-top: 14px;
+    }
+    .dpad button {
+      height: 44px;
+      border-radius: 9px;
+      border: 1px solid #2f6144;
+      background: #13291d;
+      color: #f0fdf4;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <a class="back" href="../../index.html">← Назад в Solyrka's Games</a>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <img src="../../assets/icon-snake.svg" alt="" width="26" height="26" style="border-radius:6px;" />
+      <strong>Змейка</strong>
+    </div>
+  </div>
+  <div class="panel">
+    <h1>Змейка</h1>
+    <p class="hint" style="margin-top:4px;">Собирайте плоды, растите и не врезайтесь в стены или собственный хвост.</p>
+    <div class="hud">
+      <div class="stat"><span>Счёт</span><b id="score">0</b></div>
+      <div class="stat"><span>Рекорд</span><b id="best">0</b></div>
+      <div class="stat"><span>Длина</span><b id="len">3</b></div>
+    </div>
+    <div class="board-wrap">
+      <canvas id="game" width="480" height="480"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn" type="button" onclick="resetGame()">Новая игра</button>
+      <div class="hint" id="status">Управление: WASD или стрелки</div>
+    </div>
+    <div class="dpad">
+      <div></div>
+      <button type="button" onclick="setDir(0,-1)">↑</button>
+      <div></div>
+      <button type="button" onclick="setDir(-1,0)">←</button>
+      <button type="button" onclick="setDir(0,1)">↓</button>
+      <button type="button" onclick="setDir(1,0)">→</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const grid = 20;
+    const cell = canvas.width / grid;
+    let snake, dir, nextDir, food, score, best, alive, tickMs, acc, lastTime;
+    best = Number(localStorage.getItem('solyrka_snake_best') || '0');
+    document.getElementById('best').textContent = best;
+
+    function spawnFood() {
+      while (true) {
+        const fx = Math.floor(Math.random() * grid);
+        const fy = Math.floor(Math.random() * grid);
+        if (!snake.some(s => s.x === fx && s.y === fy)) return { x: fx, y: fy };
+      }
+    }
+
+    function resetGame() {
+      snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score = 0;
+      tickMs = 135;
+      acc = 0;
+      alive = true;
+      food = spawnFood();
+      document.getElementById('status').textContent = 'Управление: WASD или стрелки';
+      updateHud();
+    }
+
+    function updateHud() {
+      document.getElementById('score').textContent = score;
+      document.getElementById('best').textContent = best;
+      document.getElementById('len').textContent = snake.length;
+    }
+
+    function setDir(x, y) {
+      if (!alive) return;
+      if (dir.x === -x && dir.y === -y) return;
+      nextDir = { x, y };
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setDir(0, -1);
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setDir(0, 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') setDir(-1, 0);
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') setDir(1, 0);
+      else if (!alive && (e.key === 'Enter' || e.key === ' ')) resetGame();
+    });
+
+    function step() {
+      dir = nextDir;
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+      if (head.x < 0 || head.y < 0 || head.x >= grid || head.y >= grid || snake.some(s => s.x === head.x && s.y === head.y)) {
+        alive = false;
+        document.getElementById('status').textContent = 'Игра окончена! Нажмите «Новая игра».';
+        return;
+      }
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        if (score > best) {
+          best = score;
+          localStorage.setItem('solyrka_snake_best', String(best));
+        }
+        tickMs = Math.max(68, tickMs - 2);
+        food = spawnFood();
+        updateHud();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < grid; i++) {
+        ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(canvas.width, i * cell); ctx.stroke();
+      }
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc((food.x + 0.5) * cell, (food.y + 0.5) * cell, cell * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+
+      snake.forEach((seg, idx) => {
+        ctx.fillStyle = idx === 0 ? '#86efac' : '#22c55e';
+        ctx.beginPath();
+        ctx.roundRect(seg.x * cell + 2, seg.y * cell + 2, cell - 4, cell - 4, 5);
+        ctx.fill();
+      });
+    }
+
+    function loop(now) {
+      if (!lastTime) lastTime = now;
+      const dt = now - lastTime;
+      lastTime = now;
+      if (alive) {
+        acc += dt;
+        while (acc >= tickMs && alive) {
+          acc -= tickMs;
+          step();
+        }
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
